@@ -40,6 +40,10 @@ CPU, memory, each disk, each GPU, the NPU and each network adapter get their own
 Show it in the **corner above the clock**, as a **full bar above the taskbar**, or **inside the taskbar** next to the clock. Five arrangements, six graph styles (neon, line, bar, upright bar, ring, numbers only), a style per widget, your own text colours, Kbps/Mbps or KB/s/MB/s. Hover a value to see the top 3 apps using that resource.
 
 <img src="docs/images/widget-taskbar.png" alt="Widget, taskbar tiles" width="640">
+
+**Taskbar widget, six graph styles** (Neon, Line, Bar, Upright bar, Ring, Numbers only). Pick a default style, or give each widget its own:
+
+<img src="docs/images/widget-taskbar-styles.png" alt="Taskbar widget in six graph styles" width="640">
 <br>
 <img src="docs/images/widget-corner.png" alt="Widget, corner panel" width="170">
 
