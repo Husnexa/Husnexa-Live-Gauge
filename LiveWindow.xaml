@@ -1,0 +1,22 @@
+﻿<Window x:Class="HusnexaLiveGauge.LiveWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Husnexa Live Gauge Widget" SizeToContent="WidthAndHeight"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" Topmost="True" ShowActivated="False"
+        FontFamily="{StaticResource SansFont}">
+
+  <Window.ContextMenu>
+    <ContextMenu>
+      <MenuItem Header="Open Live Gauge" Click="Open_Click"/>
+      <MenuItem Header="Customize widgets…" Click="Customize_Click"/>
+      <MenuItem x:Name="ResetItem" Header="Reset position (next to the clock)" Click="Reset_Click"/>
+      <MenuItem Header="Hide widget" Click="Hide_Click"/>
+    </ContextMenu>
+  </Window.ContextMenu>
+
+  <Border x:Name="Panel" Background="{DynamicResource Bg2Brush}" BorderBrush="{DynamicResource Border2Brush}"
+          BorderThickness="1" MouseLeftButtonDown="Panel_MouseLeftButtonDown">
+    <WrapPanel x:Name="ItemsHost"/>
+  </Border>
+</Window>

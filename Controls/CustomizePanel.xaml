@@ -1,0 +1,169 @@
+﻿<UserControl x:Class="HusnexaLiveGauge.Controls.CustomizePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="6,0,6,0">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="1*"/>
+      <ColumnDefinition Width="1*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- ═════════ Left: mode, size, options ═════════ -->
+    <ScrollViewer Grid.Column="0" Margin="0,0,8,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel>
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="WHERE THE WIDGET SHOWS" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+            <UniformGrid Rows="1" Columns="3">
+              <RadioButton x:Name="ModeCorner" Style="{StaticResource ModeRadio}" GroupName="mode" Margin="0,0,6,0"
+                           Content="Corner" Tag="Corner" Click="Mode_Click"
+                           ToolTip="Small panel just above the clock. Drag it anywhere."/>
+              <RadioButton x:Name="ModeBar" Style="{StaticResource ModeRadio}" GroupName="mode" Margin="3,0,3,0"
+                           Content="Full bar" Tag="Bar" Click="Mode_Click"
+                           ToolTip="Full-width bar sitting above the taskbar."/>
+              <RadioButton x:Name="ModeTaskbar" Style="{StaticResource ModeRadio}" GroupName="mode" Margin="6,0,0,0"
+                           Content="In taskbar" Tag="Taskbar" Click="Mode_Click"
+                           ToolTip="Inside the taskbar, just left of the clock."/>
+            </UniformGrid>
+            <TextBlock x:Name="ModeHint" Margin="0,10,0,0" FontSize="11" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Text3Brush}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock x:Name="LayoutLabel" Text="ARRANGEMENT" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+            <UniformGrid Rows="1" Columns="5">
+              <RadioButton x:Name="LayTiles" Style="{StaticResource ModeRadio}" GroupName="layout" Margin="0,0,2,0"
+                           Content="Tiles" Tag="Tiles" Click="Layout_Click" ToolTip="Upright tiles, graph rises upward. Best for the taskbar."/>
+              <RadioButton x:Name="LayRow" Style="{StaticResource ModeRadio}" GroupName="layout" Margin="2,0,2,0"
+                           Content="Row" Tag="Row" Click="Layout_Click" ToolTip="One wide line, items side by side."/>
+              <RadioButton x:Name="LayGrid2" Style="{StaticResource ModeRadio}" GroupName="layout" Margin="2,0,2,0"
+                           Content="2 rows" Tag="Grid2" Click="Layout_Click" ToolTip="Compact: two rows. Fits inside the taskbar."/>
+              <RadioButton x:Name="LayGrid3" Style="{StaticResource ModeRadio}" GroupName="layout" Margin="2,0,2,0"
+                           Content="3 rows" Tag="Grid3" Click="Layout_Click" ToolTip="Compact: three rows."/>
+              <RadioButton x:Name="LayColumn" Style="{StaticResource ModeRadio}" GroupName="layout" Margin="4,0,0,0"
+                           Content="Vertical" Tag="Column" Click="Layout_Click" ToolTip="One tall column."/>
+            </UniformGrid>
+            <TextBlock Text="Tiles = upright graphs, the neat choice for the taskbar. Wide Row takes the most room. Each display place remembers its own arrangement."
+                       Margin="0,10,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Text3Brush}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="GRAPH STYLE" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+            <UniformGrid Rows="2" Columns="3">
+              <RadioButton x:Name="StyNeon" Style="{StaticResource ModeRadio}" GroupName="gstyle" Margin="0,0,3,6"
+                           Content="Neon graph" Tag="Neon" Click="Style_Click" ToolTip="Glowing area graph with dots."/>
+              <RadioButton x:Name="StyLine" Style="{StaticResource ModeRadio}" GroupName="gstyle" Margin="3,0,3,6"
+                           Content="Line graph" Tag="Line" Click="Style_Click" ToolTip="Plain scrolling line."/>
+              <RadioButton x:Name="StyBar" Style="{StaticResource ModeRadio}" GroupName="gstyle" Margin="3,0,0,6"
+                           Content="Bar" Tag="Bar" Click="Style_Click" ToolTip="Simple filling bar."/>
+              <RadioButton x:Name="StyVBar" Style="{StaticResource ModeRadio}" GroupName="gstyle" Margin="0,0,3,0"
+                           Content="Upright bar" Tag="VBar" Click="Style_Click" ToolTip="Bar that fills upward."/>
+              <RadioButton x:Name="StyRing" Style="{StaticResource ModeRadio}" GroupName="gstyle" Margin="3,0,3,0"
+                           Content="Ring" Tag="Ring" Click="Style_Click" ToolTip="Small round gauge."/>
+              <RadioButton x:Name="StyNone" Style="{StaticResource ModeRadio}" GroupName="gstyle" Margin="3,0,0,0"
+                           Content="Numbers only" Tag="None" Click="Style_Click" ToolTip="No graph, just the number."/>
+            </UniformGrid>
+            <TextBlock Text="This is the default for every widget. In the list on the right you can give any single widget its own style."
+                       Margin="0,10,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Text3Brush}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <Grid>
+              <TextBlock x:Name="SizeLabel" Text="SIZE" Style="{StaticResource SectionLabel}" Margin="0"/>
+              <TextBlock x:Name="SizeValue" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentLightBrush}"/>
+            </Grid>
+            <Slider x:Name="SizeSlider" Minimum="60" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
+                    Margin="0,10,0,0" ValueChanged="Size_Changed"/>
+            <TextBlock Text="Makes the whole widget (text, bars, icons) bigger or smaller. Each display place remembers its own size."
+                       Margin="0,6,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Text3Brush}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="APP THEME" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+            <UniformGrid Rows="1" Columns="2">
+              <RadioButton x:Name="ThemeDark" Style="{StaticResource ModeRadio}" GroupName="theme" Margin="0,0,3,0"
+                           Content="Dark" Tag="Dark" Click="Theme_Click"/>
+              <RadioButton x:Name="ThemeLight" Style="{StaticResource ModeRadio}" GroupName="theme" Margin="3,0,0,0"
+                           Content="Light" Tag="Light" Click="Theme_Click"/>
+            </UniformGrid>
+
+            <TextBlock Text="SPEED UNIT" Style="{StaticResource SectionLabel}" Margin="0,18,0,10"/>
+            <UniformGrid Rows="1" Columns="2">
+              <RadioButton x:Name="UnitBits" Style="{StaticResource ModeRadio}" GroupName="unit" Margin="0,0,3,0"
+                           Content="Kbps / Mbps" Tag="Bits" Click="Unit_Click" ToolTip="Bits per second – how internet speeds are quoted."/>
+              <RadioButton x:Name="UnitBytes" Style="{StaticResource ModeRadio}" GroupName="unit" Margin="3,0,0,0"
+                           Content="KB/s / MB/s" Tag="Bytes" Click="Unit_Click" ToolTip="Bytes per second – like download managers show."/>
+            </UniformGrid>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="TEXT COLOURS" Style="{StaticResource SectionLabel}" Margin="0,0,0,4"/>
+            <TextBlock Text="Pick a colour for each kind of text. “A” = automatic (follows the theme, and the Windows taskbar colour in taskbar mode)."
+                       FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource Text3Brush}"/>
+            <StackPanel x:Name="ColourRows"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="TEMPERATURE ALERT" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+            <CheckBox x:Name="AlertOn" Content="Soft beep when CPU / GPU gets hot" Margin="0,0,0,10" Click="AlertOn_Click"/>
+            <TextBlock Text="First alert at:" FontSize="12" Margin="0,0,0,6" Foreground="{DynamicResource Text2Brush}"/>
+            <UniformGrid Rows="1" Columns="5">
+              <RadioButton x:Name="Alert45" Style="{StaticResource ModeRadio}" GroupName="alert" Margin="0,0,2,0" Content="45°C" Tag="45" Click="AlertStart_Click"/>
+              <RadioButton x:Name="Alert50" Style="{StaticResource ModeRadio}" GroupName="alert" Margin="2,0,2,0" Content="50°C" Tag="50" Click="AlertStart_Click"/>
+              <RadioButton x:Name="Alert55" Style="{StaticResource ModeRadio}" GroupName="alert" Margin="2,0,2,0" Content="55°C" Tag="55" Click="AlertStart_Click"/>
+              <RadioButton x:Name="Alert60" Style="{StaticResource ModeRadio}" GroupName="alert" Margin="2,0,2,0" Content="60°C" Tag="60" Click="AlertStart_Click"/>
+              <RadioButton x:Name="Alert70" Style="{StaticResource ModeRadio}" GroupName="alert" Margin="2,0,0,0" Content="70°C" Tag="70" Click="AlertStart_Click"/>
+            </UniformGrid>
+            <TextBlock Text="One beep at the first level, then two short beeps at every further +5°C (e.g. 50, 55, 60…). Never continuous. CPU temperature needs administrator mode."
+                       Margin="0,10,0,10" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Text3Brush}"/>
+            <Button Style="{StaticResource SecondaryButton}" Content="Test the beep" HorizontalAlignment="Left" Click="TestBeep_Click"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Padding="18,16">
+          <StackPanel>
+            <TextBlock Text="OPTIONS" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
+            <CheckBox x:Name="ShowWidget" Content="Show the widget" Margin="0,0,0,10" Click="ShowWidget_Click"/>            <CheckBox x:Name="AutoStart" Content="Start with Windows (keeps usage history complete)" Click="AutoStart_Click"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ═════════ Right: widget list ═════════ -->
+    <Border Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,0" Padding="18,16">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid Margin="0,0,0,10">
+          <StackPanel>
+            <TextBlock Text="WIDGETS" Style="{StaticResource SectionLabel}" Margin="0"/>
+            <TextBlock Text="Tick to show, click the style button to pick a graph look, arrows to change the order."
+                       Margin="0,3,0,0" FontSize="11" Foreground="{DynamicResource Text3Brush}"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Button x:Name="UndoResetButton" Style="{StaticResource SecondaryButton}" Content="Undo"
+                    Margin="0,0,6,0" Visibility="Collapsed" Click="UndoReset_Click"/>
+            <Button Style="{StaticResource SecondaryButton}" Content="Reset" Click="Reset_Click"/>
+          </StackPanel>
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel x:Name="ItemsList"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
