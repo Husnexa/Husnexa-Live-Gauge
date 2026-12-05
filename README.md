@@ -10,6 +10,7 @@ CPU, memory, every disk, every network adapter, NPU and GPU 0 / GPU 1: each devi
 [![Download](https://img.shields.io/github/v/release/Husnexa/Husnexa-Live-Gauge?label=download&color=06B6D4)](https://github.com/Husnexa/Husnexa-Live-Gauge/releases/latest)
 ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-3B82F6)
 ![.NET](https://img.shields.io/badge/.NET-8%20WPF-8B5CF6)
+[![License: MIT](https://img.shields.io/badge/license-MIT-34D399)](LICENSE)
 
 <img src="docs/images/live-dark.png" alt="Husnexa Live Gauge, live tab in the dark theme" width="860">
 
@@ -91,7 +92,7 @@ Hardware sensors come from [LibreHardwareMonitor](https://github.com/LibreHardwa
 
 ## Licence
 
-No licence has been chosen yet. Until one is added, all rights are reserved by the author.
+[MIT](LICENSE) © M. Husnan (Husnexa). Third-party components keep their own licences (see above).
 
 ---
 

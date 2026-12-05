@@ -10,4 +10,4 @@ Husnexa Live Gauge uses these packages (restored by NuGet, not included in this 
 
 Optional runtime dependency (installed by the user, not bundled): [PawnIO](https://github.com/namazso/PawnIO.Setup), the driver LibreHardwareMonitor uses for CPU and memory sensors. See its own repository for its licence.
 
-The application code, artwork and logos in this repository are by M. Husnan / Husnexa.
+The application code in this repository is by M. Husnan / Husnexa and is released under the MIT licence (see LICENSE). The Husnexa name, HX logo and artwork in `Assets/` are the author's branding.
