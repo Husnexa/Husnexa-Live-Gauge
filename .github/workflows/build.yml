@@ -1,0 +1,25 @@
+name: Build
+
+# Compiles the app on every push to main and every pull request, so a change that
+# breaks the build is caught before it reaches a release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build (Release)
+        run: dotnet build HusnexaLiveGauge.csproj -c Release --nologo
