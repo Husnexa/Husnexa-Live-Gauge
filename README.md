@@ -94,6 +94,10 @@ The app manifest asks for administrator rights because CPU sensors and per-app n
 
 Hardware sensors come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0), which uses the [PawnIO](https://github.com/namazso/PawnIO.Setup) driver. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+## Support
+
+Questions, problems or ideas: email **[support@husnexa.pk](mailto:support@husnexa.pk)** or [open an issue](https://github.com/Husnexa/Husnexa-Live-Gauge/issues).
+
 ## Licence
 
 [MIT](LICENSE) © M. Husnan (Husnexa). Third-party components keep their own licences (see above).
