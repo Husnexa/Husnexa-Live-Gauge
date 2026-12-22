@@ -14,6 +14,8 @@ CPU, memory, every disk, every network adapter, NPU and GPU 0 / GPU 1: each devi
 
 <img src="docs/images/live-dark.png" alt="Husnexa Live Gauge, live tab in the dark theme" width="860">
 
+<img src="docs/images/demo.gif" alt="Live Gauge demo" width="860">
+
 </div>
 
 ## Download
