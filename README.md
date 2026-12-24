@@ -69,7 +69,10 @@ Widget place and size, arrangement, graph styles, widget order and visibility, t
 - **Temperature beeps:** a soft tone from 50 °C, then at every further 5 °C (at most two beeps).
 - **CSV logging:** every temperature, one file per day, optional. Files older than 90 days are removed.
 - **Overheat protection:** optional Sleep / Hibernate / Shutdown when the CPU or GPU core stays at the limit for 30 s, after a 30 s countdown window with a Cancel button. Off by default.
+- **Updates from inside the app:** when a new version is out, a small card appears above the clock by itself, and one click installs it (tray menu: **Check for updates**; automatic checks can be turned off there). The only thing it contacts is this GitHub repository.
 - **Start with Windows:** starts at sign-in already running as administrator, from a protected copy in Program Files.
+
+<img src="docs/images/update.png" alt="The update card that appears above the clock" width="360">
 
 ## Build from source
 

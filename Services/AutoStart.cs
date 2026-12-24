@@ -92,13 +92,18 @@ public static class AutoStart
     }
 
     /// <summary>Needs administrator. False (with a reason) if the task could not be created safely.</summary>
-    public static bool Enable(out string error)
+    public static bool Enable(out string error) => Enable(null, out error);
+
+    /// <summary>Points the start-up task at a freshly installed copy.</summary>
+    public static bool EnableFor(string exe) => Enable(exe, out _);
+
+    private static bool Enable(string? installed, out string error)
     {
         error = "";
         try
         {
             if (!IsElevated()) { error = "Administrator rights are needed."; return false; }
-            string? exe = ProtectedExe();
+            string? exe = installed != null && IsProtected(installed) ? installed : ProtectedExe();
             if (exe == null) { error = "Start-up can only be set up from the released app (or from a copy in Program Files)."; return false; }
 
             string user;

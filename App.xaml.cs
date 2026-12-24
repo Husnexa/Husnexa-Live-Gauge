@@ -102,7 +102,7 @@ public partial class App : System.Windows.Application
 
         if (shotPrefix == null) BuildTray();
         _ = SampleLoopAsync(_cts.Token);
-        if (shotPrefix == null) { WatchTaskbar(); _ = CheckAutoStartAsync(); }
+        if (shotPrefix == null) { WatchTaskbar(); _ = CheckAutoStartAsync(); _ = UpdateLoopAsync(_cts.Token); }
 
 #if DEBUG
         if (shotPrefix != null) _ = RunShotAsync(shotPrefix);
@@ -514,6 +514,10 @@ public partial class App : System.Windows.Application
         menu.Items.Add("Data usage…", null, (_, _) => Dispatcher.Invoke(() => ShowMain(1)));
         menu.Items.Add("Customize…", null, (_, _) => Dispatcher.Invoke(() => ShowMain(2)));
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Check for updates…", null, (_, _) => Dispatcher.Invoke(() => _ = CheckForUpdateAsync(askedByUser: true)));
+        var autoCheck = new System.Windows.Forms.ToolStripMenuItem("Check for updates automatically") { Checked = Settings.CheckUpdates, CheckOnClick = true };
+        autoCheck.Click += (_, _) => Dispatcher.Invoke(() => { Settings.CheckUpdates = autoCheck.Checked; Settings.Save(); });
+        menu.Items.Add(autoCheck);
         menu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(ExitApp));
 
         System.Drawing.Icon? icon = null;

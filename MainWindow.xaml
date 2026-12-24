@@ -17,6 +17,7 @@
   <Grid x:Name="Root" Background="{DynamicResource BgBrush}">
     <Grid.RowDefinitions>
       <RowDefinition Height="60"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
@@ -70,12 +71,24 @@
       </StackPanel>
     </Grid>
 
-    <!-- ═════════ Body ═════════ -->
-    <local:UsagePanel x:Name="UsagePage" Grid.Row="1" Margin="10,0,10,16" Visibility="Collapsed"/>
-    <local:CustomizePanel x:Name="CustomPage" Grid.Row="1" Margin="10,0,10,16" Visibility="Collapsed"/>
-    <local:SensorsPanel x:Name="SensorsPage" Grid.Row="1" Margin="10,0,10,16" Visibility="Collapsed"/>
+    <!-- ═════════ New version: seen on every tab ═════════ -->
+    <Border x:Name="UpdateBanner" Grid.Row="1" Visibility="Collapsed" Margin="16,2,16,10" Padding="18,10"
+            CornerRadius="10" Background="#06B6D4">
+      <DockPanel>
+        <Button x:Name="UpdateButton" DockPanel.Dock="Right" Padding="22,7" FontSize="13" FontWeight="SemiBold"
+                Foreground="#F1F5F9" Background="#0D1322" BorderThickness="0" Cursor="Hand"
+                VerticalAlignment="Center" Click="UpdateButton_Click"/>
+        <TextBlock x:Name="UpdateText" FontSize="14" FontWeight="SemiBold" Foreground="#0D1322"
+                   VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,14,0"/>
+      </DockPanel>
+    </Border>
 
-    <Grid x:Name="LivePage" Grid.Row="1" Margin="10,0,10,16">
+    <!-- ═════════ Body ═════════ -->
+    <local:UsagePanel x:Name="UsagePage" Grid.Row="2" Margin="10,0,10,16" Visibility="Collapsed"/>
+    <local:CustomizePanel x:Name="CustomPage" Grid.Row="2" Margin="10,0,10,16" Visibility="Collapsed"/>
+    <local:SensorsPanel x:Name="SensorsPage" Grid.Row="2" Margin="10,0,10,16" Visibility="Collapsed"/>
+
+    <Grid x:Name="LivePage" Grid.Row="2" Margin="10,0,10,16">
       <Grid.RowDefinitions>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>

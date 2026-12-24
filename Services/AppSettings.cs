@@ -45,6 +45,7 @@ public sealed class AppSettings
     public string TextColor { get; set; } = "";
 
     /// <summary>Soft beep when CPU / GPU temperature passes TempAlertStart, then at every further 5°C.</summary>
+    public bool CheckUpdates { get; set; } = true;
     public bool TempAlert { get; set; } = true;
     public int TempAlertStart { get; set; } = 50;
 

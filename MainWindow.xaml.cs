@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         SysCpu.Text = $"{info.CpuName}  ({info.LogicalCores} threads)";
 
         UpdateBarButton();
+        if (_app.PendingUpdate is { } update) ShowUpdate(update, _app.Updating);
         StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
 
         // gentle pulse on the LIVE dot, only while the window is on screen (honour Windows animation preference)
@@ -221,6 +222,19 @@ public partial class MainWindow : Window
     /// <summary>Lets other code (tray, widget menu) refresh the Customize tab after a change.</summary>
     public void ReloadCustomize() => CustomPage.Reload();
 
+
+    /// <summary>Shows the banner once a newer version is known.</summary>
+    public void ShowUpdate(Version version, bool downloading)
+    {
+        UpdateText.Text = downloading
+            ? $"Downloading version {version}… the app will restart by itself."
+            : $"A new version ({version}) is here.";
+        UpdateButton.Content = "Update now";
+        UpdateButton.Visibility = downloading ? Visibility.Collapsed : Visibility.Visible;
+        UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateButton_Click(object sender, RoutedEventArgs e) => _ = _app.InstallUpdateAsync(confirmed: true);
 
     private void Minimise_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
