@@ -12,9 +12,6 @@ namespace HusnexaLiveGauge;
 
 public partial class App : System.Windows.Application
 {
-    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "HusnexaLiveGauge";
-
     private Mutex? _mutex;
     private bool _ownsMutex;
     private System.Windows.Forms.NotifyIcon? _tray;
@@ -22,6 +19,7 @@ public partial class App : System.Windows.Application
     private System.Windows.Forms.ToolStripMenuItem[] _modeItems = Array.Empty<System.Windows.Forms.ToolStripMenuItem>();
     private readonly CancellationTokenSource _cts = new();
     private int _saveTick;
+    private readonly object _sampleLock = new(), _saveLock = new();
     private readonly TempAlerter _alerter = new();
     public SensorLog Sensors { get; } = new();
 
@@ -42,29 +40,34 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+#if DEBUG
         // headless check:  HusnexaLiveGauge.exe --selftest <output.txt>
         if (e.Args.Length >= 2 && e.Args[0] == "--selftest")
         {
             _ = RunSelfTestAsync(e.Args[1]);
             return;
         }
+#endif
+        Safe.HardenDllSearch();
+        HookErrors();
 
-        // one-shot helpers started elevated by the app itself (or by the user): create / remove the admin start-up task
+        // one-shot helpers for installers (need administrator): create / remove the start-up task
         if (e.Args.Length >= 1 && e.Args[0] is "--install-autostart" or "--remove-autostart")
         {
-            if (IsElevated())
-            {
-                if (e.Args[0] == "--install-autostart") InstallAutoStartTask();
-                else { RunHidden("schtasks.exe", $"/delete /tn {TaskName} /f"); RemoveRunKey(); }
-            }
-            Shutdown();
+            int code = 0;
+            if (e.Args[0] == "--remove-autostart") AutoStart.Disable();
+            else if (!AutoStart.Enable(out _)) code = 1;
+            Shutdown(code);
             return;
         }
 
+#if DEBUG
         // preview render:  HusnexaLiveGauge.exe --shot <path-prefix>  (renders the app's own windows to PNG, then exits)
         string? shotPrefix = e.Args.Length >= 2 && e.Args[0] == "--shot" ? e.Args[1] : null;
+#else
+        string? shotPrefix = null;
+#endif
         bool startHidden = e.Args.Contains("--tray");
-
         // a restarting instance (e.g. "run as admin") waits a few seconds for the old one to let go
         _mutex = new Mutex(false, shotPrefix == null ? "Husnexa.LiveGauge.SingleInstance" : "Husnexa.LiveGauge.Shot");
         bool first;
@@ -73,12 +76,14 @@ public partial class App : System.Windows.Application
         _ownsMutex = first;
         if (!first)
         {
+            // already running: ask that copy to show its window
+            if (!startHidden && EventWaitHandle.TryOpenExisting(ShowSignal, out var signal)) using (signal) signal.Set();
             Shutdown();
             return;
         }
+        if (shotPrefix == null) ListenForShow();
 
         Settings = AppSettings.Load();
-        if (shotPrefix == null) Settings.StartWithWindows = IsAutoStartEnabled();
         ApplyTheme();
         Fmt.UseBytes = Settings.SpeedUnit == "Bytes";
         Usage.Load();
@@ -97,10 +102,14 @@ public partial class App : System.Windows.Application
 
         if (shotPrefix == null) BuildTray();
         _ = SampleLoopAsync(_cts.Token);
+        if (shotPrefix == null) { WatchTaskbar(); _ = CheckAutoStartAsync(); }
 
+#if DEBUG
         if (shotPrefix != null) _ = RunShotAsync(shotPrefix);
+#endif
     }
 
+#if DEBUG
     // ───────────────────────── preview rendering ─────────────────────────
     private async Task RunShotAsync(string prefix)
     {
@@ -189,6 +198,8 @@ public partial class App : System.Windows.Application
         enc.Save(fs);
     }
 
+#endif
+
     // ───────────────────────── sampling loop ─────────────────────────
     private async Task SampleLoopAsync(CancellationToken ct)
     {
@@ -196,43 +207,121 @@ public partial class App : System.Windows.Application
         try
         {
             // warm-up: the first reading has nothing to compare with (always 0), so skip it
-            await Task.Run(() => Sampler.Sample(), ct);
+            await SampleAsync(ct);
             while (await timer.WaitForNextTickAsync(ct))
             {
-                var snap = await Task.Run(() => Sampler.Sample(), ct);
+                var snap = await SampleAsync(ct);
+                if (snap == null) continue;
                 Latest = snap;
 
-                try
-                {
-                    _alerter.Check(snap, Settings, msg => _tray?.ShowBalloonTip(4000, "Temperature alert", msg, System.Windows.Forms.ToolTipIcon.Warning));
-                }
-                catch { /* an alert problem must never stop the live view */ }
-
-                try
+                Try("alert", () => _alerter.Check(snap, Settings, msg => _tray?.ShowBalloonTip(4000, "Temperature alert", msg, System.Windows.Forms.ToolTipIcon.Warning)));
+                Try("protection", () =>
                 {
                     Sensors.Update(snap, Settings, msg => _tray?.ShowBalloonTip(6000, "Overheat protection", msg, System.Windows.Forms.ToolTipIcon.Error));
-                }
-                catch { /* logging / protection problems must never stop the live view */ }
-
-                try
+                    ShowGuard();
+                });
+                Try("usage", () =>
                 {
                     Usage.Add(snap.DeltaDownBytes, snap.DeltaUpBytes);
                     AppUsage.Tick();
                     if (++_saveTick >= 30)
                     {
                         _saveTick = 0;
-                        Usage.Save();
-                        AppUsage.Save();
+                        _ = Task.Run(SaveHistory);
                     }
-                }
-                catch { /* history is best-effort and must never stop the live view */ }
+                });
+                Try("widget", CheckWidget);
 
-                SnapshotReady?.Invoke(snap);
+                // each screen on its own, so one broken view cannot freeze the others
+                if (SnapshotReady is { } handlers)
+                    foreach (Action<Snapshot> h in handlers.GetInvocationList())
+                        Try("view", () => h(snap));
             }
         }
         catch (OperationCanceledException) { }
     }
 
+    private async Task<Snapshot?> SampleAsync(CancellationToken ct)
+    {
+        try { return await Task.Run(() => { lock (_sampleLock) return IsExiting ? null : Sampler.Sample(); }, ct); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Safe.Log("sample", ex); return null; }
+    }
+
+    private static void Try(string what, Action action)
+    {
+        try { action(); }
+        catch (Exception ex) { Safe.Log(what, ex); }
+    }
+
+    private void SaveHistory()
+    {
+        lock (_saveLock) { Usage.Save(); AppUsage.Save(); }
+    }
+
+    private void HookErrors()
+    {
+        DispatcherUnhandledException += (_, a) => { Safe.Log("window", a.Exception); a.Handled = true; };
+        TaskScheduler.UnobservedTaskException += (_, a) => { Safe.Log("task", a.Exception); a.SetObserved(); };
+        SessionEnding += (_, _) => Try("save", () => { SaveHistory(); AppUsage.Dispose(); });
+    }
+
+    // ───────────────────────── overheat countdown window ─────────────────────────
+    private GuardWindow? _guard;
+
+    private void ShowGuard()
+    {
+        if (Sensors.PendingAction.Length == 0)
+        {
+            _guard?.Dismiss();
+            _guard = null;
+            return;
+        }
+        if (_guard == null)
+        {
+            _guard = new GuardWindow(() => { Sensors.CancelByUser(); _guard = null; });
+            _guard.Show();
+            System.Media.SystemSounds.Exclamation.Play();
+        }
+        _guard.Update(Sensors.PendingAction, Sensors.SecondsLeft);
+    }
+
+    // ───────────────────────── opening the app a second time ─────────────────────────
+    private const string ShowSignal = "Husnexa.LiveGauge.Show";
+    private EventWaitHandle? _showSignal;
+
+    private void ListenForShow()
+    {
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSignal);
+        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(() => ShowMain()), null, -1, false);
+    }
+
+    // ───────────────────────── Explorer restarts ─────────────────────────
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string name);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint message, uint action, IntPtr info);
+
+    private void WatchTaskbar()
+    {
+        if (_main == null) return;
+        var handle = new System.Windows.Interop.WindowInteropHelper(_main).EnsureHandle();
+        uint created = RegisterWindowMessage("TaskbarCreated");
+        ChangeWindowMessageFilterEx(handle, created, 1 /* allow from the non-admin Explorer */, IntPtr.Zero);
+        System.Windows.Interop.HwndSource.FromHwnd(handle)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+        {
+            if ((uint)msg == created) Dispatcher.BeginInvoke(() => ApplyLive());
+            return IntPtr.Zero;
+        });
+    }
+
+    /// <summary>Brings the widget back if the taskbar it lived in has gone.</summary>
+    private void CheckWidget()
+    {
+        if (_live is { IsLost: true } && TaskbarHost.TaskbarExists()) ApplyLive();
+    }
+#if DEBUG
     private async Task RunSelfTestAsync(string outputPath)
     {
         try
@@ -277,6 +366,8 @@ public partial class App : System.Windows.Application
         }
     }
 
+#endif
+
     // ───────────────────────── windows ─────────────────────────
     public void ShowMain(int tab = -1)
     {
@@ -296,7 +387,7 @@ public partial class App : System.Windows.Application
         {
             var old = _live;
             _live = null;
-            old.Close();
+            Try("widget", old.Close);
         }
 
         if (!Settings.WidgetVisible && !IsShotRun)
@@ -327,7 +418,7 @@ public partial class App : System.Windows.Application
             ("Bg", "#070A12", "#EEF2F7"), ("Bg2", "#0D1322", "#FFFFFF"), ("Bg3", "#111827", "#FFFFFF"),
             ("Bg4", "#172033", "#E6ECF3"), ("Bg5", "#1F2A40", "#DCE4EE"),
             ("Border", "#151C2C", "#E2E8F0"), ("Border2", "#232D42", "#CBD5E1"),
-            ("Text", "#F1F5F9", "#0F172A"), ("Text2", "#8B98AD", "#475569"), ("Text3", "#5B6678", "#64748B"),
+            ("Text", "#F1F5F9", "#0F172A"), ("Text2", "#A3AEC0", "#475569"), ("Text3", "#7C899D", "#64748B"),
             ("AccentLight", "#22D3EE", "#0E7490"), ("AccentBg", "#0A2A33", "#CFFAFE"),
             ("GreenBg", "#0B2A22", "#D1FAE5"), ("RedBg", "#2B1215", "#FEE2E2"),
         };
@@ -375,117 +466,27 @@ public partial class App : System.Windows.Application
     }
 
     // ───────────────────────── start with Windows ─────────────────────────
-    private const string TaskName = "HusnexaLiveGauge";
-
-    private static bool IsElevated()
-    {
-        try { return new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
-        catch { return false; }
-    }
-
-    private static int RunHidden(string file, string args)
+    private async Task CheckAutoStartAsync()
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(file, args) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
-            p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
-            p.WaitForExit(15000);
-            return p.ExitCode;
+            bool on = await Task.Run(() => { AutoStart.Repair(); return AutoStart.IsEnabled(); });
+            if (Settings.StartWithWindows == on) return;
+            Settings.StartWithWindows = on;
+            Settings.Save();
+            _main?.ReloadCustomize();
         }
-        catch { return -1; }
-    }
-
-    private static bool TaskExists() => RunHidden("schtasks.exe", $"/query /tn {TaskName}") == 0;
-
-    private static bool IsAutoStartEnabled()
-    {
-        if (TaskExists()) return true;
-        try
-        {
-            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKeyPath);
-            return k?.GetValue(RunValueName) is string;
-        }
-        catch { return false; }
-    }
-
-    /// <summary>Elevated only: logon task that starts the app hidden in the tray WITH administrator rights, no prompt at every boot.</summary>
-    private static bool InstallAutoStartTask()
-    {
-        string? exe = Environment.ProcessPath;
-        if (exe == null) return false;
-        string user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
-        string Esc(string s) => System.Security.SecurityElement.Escape(s) ?? s;
-        string xml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
-<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
-  <RegistrationInfo><Description>Starts Husnexa Live Gauge at sign-in (administrator mode, no prompt).</Description></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{Esc(user)}</UserId><Delay>PT10S</Delay></LogonTrigger></Triggers>
-  <Principals><Principal id=""A""><UserId>{Esc(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <StartWhenAvailable>true</StartWhenAvailable>
-    <Enabled>true</Enabled>
-  </Settings>
-  <Actions Context=""A""><Exec><Command>{Esc(exe)}</Command><Arguments>--tray</Arguments><WorkingDirectory>{Esc(System.IO.Path.GetDirectoryName(exe) ?? "")}</WorkingDirectory></Exec></Actions>
-</Task>";
-        string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hx-task.xml");
-        System.IO.File.WriteAllText(tmp, xml, System.Text.Encoding.Unicode);
-        int rc = RunHidden("schtasks.exe", $"/create /tn {TaskName} /xml \"{tmp}\" /f");
-        try { System.IO.File.Delete(tmp); } catch { }
-        if (rc == 0) RemoveRunKey();
-        return rc == 0;
-    }
-
-    private static void RemoveRunKey()
-    {
-        try { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKeyPath); k.DeleteValue(RunValueName, false); } catch { }
+        catch (Exception ex) { Safe.Log("autostart", ex); }
     }
 
     public void SetStartWithWindows(bool on)
     {
-        try
-        {
-            if (!on)
-            {
-                RemoveRunKey();
-                if (TaskExists())
-                {
-                    if (IsElevated()) RunHidden("schtasks.exe", $"/delete /tn {TaskName} /f");
-                    else RunElevatedSelf("--remove-autostart");
-                }
-            }
-            else if (IsElevated()) InstallAutoStartTask();
-            else
-            {
-                RunElevatedSelf("--install-autostart");      // one Windows permission prompt; afterwards every boot starts it with admin rights
-                if (!TaskExists())
-                {
-                    // permission declined: plain start-up entry (runs without admin rights)
-                    string? exe = Environment.ProcessPath;
-                    using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKeyPath);
-                    if (exe != null) k.SetValue(RunValueName, $"\"{exe}\" --tray");
-                }
-            }
-            Settings.StartWithWindows = IsAutoStartEnabled();
-            Settings.Save();
-        }
-        catch { /* best-effort */ }
+        if (!on) AutoStart.Disable();
+        else if (!AutoStart.Enable(out var error))
+            System.Windows.MessageBox.Show(error, "Husnexa Live Gauge", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Settings.StartWithWindows = AutoStart.IsEnabled();
+        Settings.Save();
     }
-
-    private static void RunElevatedSelf(string arg)
-    {
-        try
-        {
-            string? exe = Environment.ProcessPath;
-            if (exe == null) return;
-            using var p = Process.Start(new ProcessStartInfo(exe, arg) { UseShellExecute = true, Verb = "runas" });
-            p?.WaitForExit(20000);
-        }
-        catch { /* user declined the Windows prompt */ }
-    }
-
     // ───────────────────────── tray ─────────────────────────
     private void BuildTray()
     {
@@ -512,7 +513,6 @@ public partial class App : System.Windows.Application
 
         menu.Items.Add("Data usage…", null, (_, _) => Dispatcher.Invoke(() => ShowMain(1)));
         menu.Items.Add("Customize…", null, (_, _) => Dispatcher.Invoke(() => ShowMain(2)));
-        menu.Items.Add("Restart as administrator", null, (_, _) => Dispatcher.Invoke(RestartAsAdmin));
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(ExitApp));
 
@@ -549,32 +549,17 @@ public partial class App : System.Windows.Application
     {
         IsExiting = true;
         _cts.Cancel();
-        try { Usage.Save(); AppUsage.Save(); AppUsage.Dispose(); } catch { }
+        Try("save", () => { SaveHistory(); AppUsage.Dispose(); });
+        _guard?.Dismiss();
         if (_tray != null)
         {
             _tray.Visible = false;
             _tray.Dispose();
         }
-        _live?.Close();
+        Try("widget", () => _live?.Close());
         _main?.Close();
-        Sampler.Dispose();
+        lock (_sampleLock) Sampler.Dispose();          // waits for a reading that is still running
         if (_ownsMutex) _mutex?.ReleaseMutex();
         Shutdown();
-    }
-
-    /// <summary>Starts a fresh elevated copy (UAC prompt), then closes this one. Stays open if the prompt is declined.</summary>
-    public void RestartAsAdmin()
-    {
-        try
-        {
-            string? exe = Environment.ProcessPath;
-            if (exe == null) return;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" });
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            return; // user cancelled the UAC prompt
-        }
-        ExitApp();
     }
 }

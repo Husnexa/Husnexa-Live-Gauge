@@ -123,7 +123,7 @@ public sealed class SystemSampler : IDisposable
     private readonly Stopwatch _netClock = Stopwatch.StartNew();
     private double _netPrevSeconds;
 
-    private WlanInfo? _wlan;
+    private Dictionary<Guid, Wlan.Info> _wlan = new();
     private DateTime _wlanStamp = DateTime.MinValue;
     private int _wlanBusy;
 
@@ -410,7 +410,7 @@ public sealed class SystemSampler : IDisposable
         foreach (var a in gpus)
         {
             result.Add(Build(a.Luid, $"GPU {gi++}", a.Name, false, a, util, dedicated, shared,
-                a.Vendor == 0x10DE ? nvidiaTemp : null));
+                a.Vendor == 0x10DE || (!_temps.UsesNvml && a == gpus[^1]) ? nvidiaTemp : null));
         }
         foreach (var l in unknownGpus)
             result.Add(Build(l, $"GPU {gi++}", "Graphics adapter", false, null, util, dedicated, shared, null));
@@ -523,12 +523,36 @@ public sealed class SystemSampler : IDisposable
     }
 
     // ───────────────────────── network (each adapter) ─────────────────────────
-    private static bool IsRealAdapter(NetworkInterface n)
+    private HashSet<Guid>? _hardwareNics;
+    private string _nicSignature = "";
+
+    /// <summary>Interface ids of physical adapters, re-read only when the set of adapters changes.</summary>
+    private void RefreshHardwareNics(NetworkInterface[] all)
+    {
+        string sig = string.Join("|", all.Select(n => n.Id));
+        if (sig == _nicSignature) return;
+        _nicSignature = sig;
+        try
+        {
+            var set = new HashSet<Guid>();
+            using var s = new ManagementObjectSearcher(@"root\StandardCimv2", "SELECT InterfaceGuid FROM MSFT_NetAdapter WHERE HardwareInterface=TRUE");
+            foreach (ManagementObject o in s.Get())
+                if (Guid.TryParse(o["InterfaceGuid"] as string, out var g)) set.Add(g);
+            _hardwareNics = set.Count > 0 ? set : null;
+        }
+        catch { _hardwareNics = null; }
+    }
+
+    private bool IsRealAdapter(NetworkInterface n)
     {
         if (n.OperationalStatus != OperationalStatus.Up) return false;
         if (n.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) return false;
         string d = n.Description;
-        string[] skip = { "Virtual", "VMware", "Hyper-V", "vEthernet", "Bluetooth", "TAP-", "Loopback", "Pseudo" };
+        if (d.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)) return false;
+        if (_hardwareNics != null) return Guid.TryParse(n.Id, out var id) && _hardwareNics.Contains(id);
+
+        // fallback when Windows can't be asked: skip the usual virtual / VPN adapters by name
+        string[] skip = { "Virtual", "VMware", "Hyper-V", "vEthernet", "TAP-", "Loopback", "Pseudo", "VPN", "WireGuard", "Wintun", "OpenVPN", "Tailscale", "WARP", "ZeroTier", "WAN Miniport" };
         return !skip.Any(x => d.Contains(x, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -545,7 +569,9 @@ public sealed class SystemSampler : IDisposable
 
         try
         {
-            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            var all = NetworkInterface.GetAllNetworkInterfaces();
+            RefreshHardwareNics(all);
+            foreach (var n in all)
             {
                 if (!IsRealAdapter(n)) continue;
                 var st = n.GetIPStatistics();
@@ -583,7 +609,7 @@ public sealed class SystemSampler : IDisposable
                 if (wifi)
                 {
                     RefreshWlanAsync();
-                    var w = _wlan;
+                    Wlan.Info? w = Guid.TryParse(n.Id, out var wid) && _wlan.TryGetValue(wid, out var found) ? found : null;
                     if (w != null)
                     {
                         r.Ssid = w.Ssid;
@@ -603,64 +629,21 @@ public sealed class SystemSampler : IDisposable
         return list.OrderBy(r => r.IsWifi ? 1 : 0).ThenBy(r => r.Name).ToList();
     }
 
-    // ───────────────────────── Wi-Fi details (netsh wlan) ─────────────────────────
-    private sealed record WlanInfo(string Ssid, int Signal, double RateMbps, string Radio);
-
+    // ───────────────────────── Wi-Fi details (Windows WLAN service) ─────────────────────────
     private void RefreshWlanAsync()
     {
-        if ((DateTime.UtcNow - _wlanStamp).TotalSeconds < 4) return;
+        if ((DateTime.UtcNow - _wlanStamp).TotalSeconds < 10) return;
         if (System.Threading.Interlocked.Exchange(ref _wlanBusy, 1) == 1) return;
 
         _ = Task.Run(() =>
         {
-            try { _wlan = ReadWlan(); }
-            catch { _wlan = null; }
+            try { _wlan = Wlan.Read(); }
             finally
             {
                 _wlanStamp = DateTime.UtcNow;
                 System.Threading.Volatile.Write(ref _wlanBusy, 0);
             }
         });
-    }
-
-    private static WlanInfo? ReadWlan()
-    {
-        var psi = new ProcessStartInfo("netsh", "wlan show interfaces")
-        {
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        using var p = Process.Start(psi);
-        if (p == null) return null;
-        string text = p.StandardOutput.ReadToEnd();
-        if (!p.WaitForExit(3000)) { try { p.Kill(); } catch { } return null; }
-
-        string ssid = "", radio = "", band = "";
-        int signal = -1;
-        double rate = 0;
-
-        foreach (var raw in text.Split('\n'))
-        {
-            int c = raw.IndexOf(':');
-            if (c <= 0) continue;
-            string key = raw[..c].Trim();
-            string val = raw[(c + 1)..].Trim();
-
-            switch (key)
-            {
-                case "SSID": ssid = val; break;
-                case "Signal": int.TryParse(val.TrimEnd('%', ' '), out signal); break;
-                case "Receive rate (Mbps)":
-                    double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out rate); break;
-                case "Radio type": radio = val; break;
-                case "Band": band = val; break;
-            }
-        }
-
-        if (string.IsNullOrEmpty(ssid) && signal < 0) return null;
-        string info = string.Join(" · ", new[] { radio, band }.Where(x => !string.IsNullOrEmpty(x)));
-        return new WlanInfo(ssid, signal, rate, info);
     }
 
     public void Dispose()

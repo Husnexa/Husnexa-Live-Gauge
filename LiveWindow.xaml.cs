@@ -62,6 +62,10 @@ public partial class LiveWindow : Window
     private Color RoleColorOr(string role, Color fallback) =>
         RoleBrush(role, new SolidColorBrush(fallback)) is SolidColorBrush b ? b.Color : fallback;
     private bool _embedded;
+    private IntPtr _handle;
+
+    /// <summary>True when the window was inside a taskbar that no longer exists.</summary>
+    public bool IsLost => _embedded && !TaskbarHost.IsWindow(_handle);
 
     private static bool WindowsUsesLightTaskbar()
     {
@@ -219,6 +223,7 @@ public partial class LiveWindow : Window
             }
 
             var h = new WindowInteropHelper(this).Handle;
+            _handle = h;
             _embedded = TaskbarHost.Embed(h);
             if (_embedded) Topmost = false;
         }

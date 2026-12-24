@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="Assets/header-logo.png" alt="Husnexa" height="110">
+<img src="Assets/header-logo.png" alt="Husnexa Live Gauge logo" height="110">
 
 # Husnexa Live Gauge
 
 **A live Windows system monitor with a taskbar widget.**
-CPU, memory, every disk, every network adapter, NPU and GPU 0 / GPU 1: each device on its own, in real time, with the temperature of everything that has a sensor.
+CPU, memory, every disk, every network adapter, NPU and GPU 0 / GPU 1: each device on its own, in real time, with temperatures for the sensors your PC exposes.
 
 [![Download](https://img.shields.io/github/v/release/Husnexa/Husnexa-Live-Gauge?label=download&color=06B6D4)](https://github.com/Husnexa/Husnexa-Live-Gauge/releases/latest)
 ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-3B82F6)
@@ -21,7 +21,7 @@ CPU, memory, every disk, every network adapter, NPU and GPU 0 / GPU 1: each devi
 ## Download
 
 1. Get **HusnexaLiveGauge.zip** from the [latest release](https://github.com/Husnexa/Husnexa-Live-Gauge/releases/latest) and extract the whole zip. No installer and no .NET needed.
-2. Keep the folder somewhere permanent (for example `C:\HusnexaLiveGauge`) and run `HusnexaLiveGauge.exe`.
+2. Run `HusnexaLiveGauge.exe` from the extracted folder. When you turn on **Start with Windows**, the app copies itself to `C:\Program Files\Husnexa Live Gauge` (where ordinary programs cannot replace it) and starts from there. To update, run the new version and switch **Start with Windows** off and on again.
 3. Click **Yes** on the Windows administrator prompt (needed for CPU temperature and per-app data usage).
 4. For CPU, per-core and RAM temperatures, install the open-source PawnIO driver once:
 
@@ -50,7 +50,7 @@ Show it in the **corner above the clock**, as a **full bar above the taskbar**, 
 <img src="docs/images/widget-corner.png" alt="Widget, corner panel" width="170">
 
 ### Sensors, in the style of Core Temp
-Per-core temperature, load, clock and VID, package power, TjMax distance and min/max since start, plus **every temperature on the PC**: CPU, GPU, RAM modules, drives, motherboard, battery and thermal zones.
+Per-core temperature, load, clock and VID, package power, TjMax distance and min/max since start, plus **the temperature sensors your PC exposes**: CPU, GPU, RAM modules, drives, motherboard, battery and thermal zones.
 
 <img src="docs/images/sensors-cores.png" alt="Sensors tab, per-core table" width="720">
 <img src="docs/images/sensors-all.png" alt="Sensors tab, all temperatures, logging and overheat protection" width="720">
@@ -67,9 +67,9 @@ Widget place and size, arrangement, graph styles, widget order and visibility, t
 
 ### Also
 - **Temperature beeps:** a soft tone from 50 °C, then at every further 5 °C (at most two beeps).
-- **CSV logging:** every temperature, one file per day, optional.
-- **Overheat protection:** optional Sleep / Hibernate / Shutdown with a 30 s warning that cancels itself if the PC cools down. Off by default.
-- **Start with Windows:** one permission prompt, then it starts at sign-in already running as administrator.
+- **CSV logging:** every temperature, one file per day, optional. Files older than 90 days are removed.
+- **Overheat protection:** optional Sleep / Hibernate / Shutdown when the CPU or GPU core stays at the limit for 30 s, after a 30 s countdown window with a Cancel button. Off by default.
+- **Start with Windows:** starts at sign-in already running as administrator, from a protected copy in Program Files.
 
 ## Build from source
 
@@ -77,8 +77,8 @@ Widget place and size, arrangement, graph styles, widget order and visibility, t
 dotnet build -c Release
 # single file, needs .NET 8 on the target PC:
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
-# single file, runs anywhere:
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist-full
+# release build, runs anywhere (the exe plus a few WPF DLLs next to it):
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o dist-full
 ```
 
 The app manifest asks for administrator rights because CPU sensors and per-app network tracking need them.
@@ -89,8 +89,8 @@ The app manifest asks for administrator rights because CPU sensors and per-app n
 |---|---|
 | `--tray` | start hidden in the tray |
 | `--install-autostart` / `--remove-autostart` | create / remove the sign-in task (needs administrator) |
-| `--selftest <file>` | headless sampler check |
-| `--shot <prefix>` | render the app's windows to PNG files |
+
+Debug builds also have `--selftest <file>` (headless sampler check) and `--shot <prefix>` (render the windows to PNG files).
 
 ## Third-party components
 

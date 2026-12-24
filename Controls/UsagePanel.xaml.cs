@@ -45,7 +45,7 @@ public partial class UsagePanel : UserControl
         var since = u.TrackedSince();
         Note.Text = (since != null ? $"Counting since {since:d MMM yyyy}. " : "") +
                     "Usage is counted while Husnexa Live Gauge is running – turn on “Start with Windows” in Customize so nothing is missed. " +
-                    "Only real network adapters are counted (VPN and virtual adapters are ignored).";
+                    "Only real network adapters are counted (VPN and virtual adapters are ignored). Local network transfers are included.";
 
         RefreshApps();
     }
@@ -59,18 +59,15 @@ public partial class UsagePanel : UserControl
             AppStatus.Text = _appPeriod == AppUsagePeriod.Now
                 ? "Live speed per app, this second."
                 : "Totals per app (counted while the app runs as administrator).";
-            AdminButton.Visibility = Visibility.Collapsed;
         }
         else if (!_app.Latest?.IsAdmin ?? true)
         {
             AppStatus.Text = "Windows only shares per-app network usage with administrator programs. " +
-                             "Restart Live Gauge as administrator and this list fills in. Totals shown below are from earlier admin sessions.";
-            AdminButton.Visibility = Visibility.Visible;
+                             "Start Live Gauge as administrator and this list fills in. Totals shown below are from earlier admin sessions.";
         }
         else
         {
             AppStatus.Text = a.Status;
-            AdminButton.Visibility = Visibility.Collapsed;
         }
 
         var rows = a.Query(_appPeriod).Take(40).ToList();
@@ -142,5 +139,4 @@ public partial class UsagePanel : UserControl
         RefreshApps();
     }
 
-    private void Admin_Click(object sender, RoutedEventArgs e) => _app.RestartAsAdmin();
 }

@@ -176,6 +176,10 @@ public sealed class AppSettings
         if (OverheatAction is not ("Sleep" or "Hibernate" or "Shutdown")) OverheatAction = "Off";
         if (LogIntervalSec < 2) LogIntervalSec = 10;
         RoleColors ??= new();
+        static double Sane(double v) => double.IsFinite(v) ? Math.Clamp(v, 0.6, 2.0) : 1.0;
+        CornerScale = Sane(CornerScale); BarScale = Sane(BarScale); TaskbarScale = Sane(TaskbarScale);
+        OverheatTemp = Math.Clamp(OverheatTemp, 70, 110);
+        Items ??= new();
         string[] okLayouts = { LayoutRow, LayoutGrid2, LayoutGrid3, LayoutColumn, LayoutTiles };
         if (!okLayouts.Contains(CornerLayout)) CornerLayout = LayoutColumn;
         if (!okLayouts.Contains(BarLayout)) BarLayout = LayoutRow;
@@ -190,28 +194,27 @@ public sealed class AppSettings
 
     public static AppSettings Load()
     {
-        try
+        foreach (var path in new[] { FilePath, FilePath + ".bak" })
         {
-            if (File.Exists(FilePath))
+            try
             {
-                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
+                if (!File.Exists(path)) continue;
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path));
                 if (s != null) { s.Normalize(); return s; }
             }
+            catch (Exception ex) { Safe.Log("settings", ex); }
         }
-        catch { /* fall through to defaults */ }
 
         var d = new AppSettings { Version = 3 };
         d.ResetItems();
         return d;
     }
-
     public void Save()
     {
         try
         {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            Safe.WriteAtomic(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
-        catch { /* settings are best-effort */ }
+        catch (Exception ex) { Safe.Log("settings save", ex); }
     }
 }

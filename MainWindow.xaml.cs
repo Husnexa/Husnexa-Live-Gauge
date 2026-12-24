@@ -32,16 +32,15 @@ public partial class MainWindow : Window
         UpdateBarButton();
         StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
 
-        // gentle pulse on the LIVE dot (honour Windows animation preference)
+        // gentle pulse on the LIVE dot, only while the window is on screen (honour Windows animation preference)
         if (SystemParameters.ClientAreaAnimation)
         {
-            LiveDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromMilliseconds(900))
-            {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever,
-            });
+            void Pulse() => LiveDot.BeginAnimation(OpacityProperty, IsVisible && WindowState != WindowState.Minimized
+                ? new DoubleAnimation(1, 0.25, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }
+                : null);
+            IsVisibleChanged += (_, _) => Pulse();
+            StateChanged += (_, _) => Pulse();
         }
-
         _app.SnapshotReady += OnSnapshot;
         if (_app.Latest != null) OnSnapshot(_app.Latest);
     }
@@ -140,7 +139,6 @@ public partial class MainWindow : Window
                 s.CpuSpeedGhz > 0 ? $"{s.CpuSpeedGhz:0.00} GHz" : ShortName(info.CpuName),
                 $"{s.Processes} processes · {s.Threads} threads",
                 s.CpuTempC, s.IsAdmin ? "TEMP  n/a" : "TEMP  needs admin");
-        AdminButton.Visibility = !s.IsAdmin && s.CpuTempC is null ? Visibility.Visible : Visibility.Collapsed;
 
         if (_cards.GetValueOrDefault("mem") is GaugeCard mem)
             mem.Update(s.RamPct, $"{s.RamTotalGb:0.#} GB",
@@ -223,7 +221,6 @@ public partial class MainWindow : Window
     /// <summary>Lets other code (tray, widget menu) refresh the Customize tab after a change.</summary>
     public void ReloadCustomize() => CustomPage.Reload();
 
-    private void AdminButton_Click(object sender, RoutedEventArgs e) => _app.RestartAsAdmin();
 
     private void Minimise_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 

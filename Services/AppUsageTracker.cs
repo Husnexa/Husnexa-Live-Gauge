@@ -35,7 +35,7 @@ public sealed class AppUsageTracker : IDisposable
     // date -> app -> [down, up]
     private Dictionary<string, Dictionary<string, long[]>> _days = new();
 
-    private readonly Dictionary<int, string> _names = new();
+    private readonly Dictionary<int, (string name, long stamp)> _names = new();
     private TraceEventSession? _session;
     private long _events;
     private DateTime _lastTick = DateTime.UtcNow;
@@ -73,12 +73,9 @@ public sealed class AppUsageTracker : IDisposable
                 foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList()) _days.Remove(k);
                 json = JsonSerializer.Serialize(_days);
             }
-            Directory.CreateDirectory(Dir);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, FilePath, true);
+            Safe.WriteAtomic(FilePath, json);
         }
-        catch { /* best effort */ }
+        catch (Exception ex) { Safe.Log("history save", ex); }
     }
 
     public void Start(bool isAdmin)
@@ -92,7 +89,7 @@ public sealed class AppUsageTracker : IDisposable
 
         try
         {
-            _session = new TraceEventSession("HusnexaLiveGauge-Network") { StopOnDispose = true };
+            _session = new TraceEventSession("HusnexaLiveGauge-Network-" + Process.GetCurrentProcess().SessionId) { StopOnDispose = true };
 
             var parser = new RegisteredTraceEventParser(_session.Source);
             parser.All += OnEvent;
@@ -151,23 +148,26 @@ public sealed class AppUsageTracker : IDisposable
 
     private string NameOf(int pid)
     {
+        long now = Environment.TickCount64;
+        (string name, long stamp) known;
         lock (_lock)
         {
-            if (_names.TryGetValue(pid, out var n)) return n;
+            // Windows reuses process ids, so a remembered name is only trusted for a few seconds
+            if (_names.TryGetValue(pid, out known) && now - known.stamp < 5000) return known.name;
         }
 
         string name;
         if (pid == 4 || pid == 0) name = "System";
         else
         {
-            try { name = Process.GetProcessById(pid).ProcessName; }
-            catch { name = "Process " + pid; }
+            try { using var p = Process.GetProcessById(pid); name = p.ProcessName; }
+            catch { name = known.name ?? "Short-lived apps"; }   // already ended
         }
 
         lock (_lock)
         {
             if (_names.Count > 3000) _names.Clear();
-            _names[pid] = name;
+            _names[pid] = (name, now);
         }
         return name;
     }

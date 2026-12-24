@@ -23,13 +23,16 @@ public sealed class UsageStore
 
     public void Load()
     {
-        try
+        foreach (var path in new[] { FilePath, FilePath + ".bak" })
         {
-            if (!File.Exists(FilePath)) return;
-            var d = JsonSerializer.Deserialize<Dictionary<string, long[]>>(File.ReadAllText(FilePath));
-            if (d != null) lock (_lock) _days = d;
+            try
+            {
+                if (!File.Exists(path)) continue;
+                var d = JsonSerializer.Deserialize<Dictionary<string, long[]>>(File.ReadAllText(path));
+                if (d != null) { lock (_lock) _days = d; return; }
+            }
+            catch (Exception ex) { Safe.Log("usage load", ex); }
         }
-        catch { /* start fresh */ }
     }
 
     public void Save()
@@ -44,12 +47,9 @@ public sealed class UsageStore
                 foreach (var k in _days.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList()) _days.Remove(k);
                 json = JsonSerializer.Serialize(_days);
             }
-            Directory.CreateDirectory(Dir);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, FilePath, true);
+            Safe.WriteAtomic(FilePath, json);
         }
-        catch { /* best effort */ }
+        catch (Exception ex) { Safe.Log("history save", ex); }
     }
 
     public void Add(long down, long up)

@@ -36,6 +36,8 @@ internal static class TaskbarHost
         return tray != IntPtr.Zero && GetWindowRect(tray, out var t) ? t.B - t.T : 0;
     }
 
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+
     public static bool TaskbarExists() => FindWindow("Shell_TrayWnd", null) != IntPtr.Zero;
 
     /// <summary>Turns the window into a child of the taskbar so it is drawn inside it. False if that isn't possible.</summary>
@@ -48,8 +50,11 @@ internal static class TaskbarHost
 
             int style = GetWindowLong(hwnd, GWL_STYLE);
             style = (style & ~unchecked((int)0x80000000)) | WS_CHILD | WS_CLIPSIBLINGS;   // popup -> child
+            int original = GetWindowLong(hwnd, GWL_STYLE);
             SetWindowLong(hwnd, GWL_STYLE, style);
-            return SetParent(hwnd, tray) != IntPtr.Zero;
+            if (SetParent(hwnd, tray) != IntPtr.Zero) return true;
+            SetWindowLong(hwnd, GWL_STYLE, original);
+            return false;
         }
         catch { return false; }
     }

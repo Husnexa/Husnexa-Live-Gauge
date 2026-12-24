@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -22,7 +22,7 @@ public partial class CustomizePanel : UserControl
     public CustomizePanel()
     {
         InitializeComponent();
-        _debounce.Tick += (_, _) => { _debounce.Stop(); _app.ApplyLive(); };
+        _debounce.Tick += (_, _) => { _debounce.Stop(); S.Save(); _app.ApplyLive(); };
         Reload();
     }
 
@@ -254,7 +254,6 @@ public partial class CustomizePanel : UserControl
         if (_loading) return;
         SizeValue.Text = $"{SizeSlider.Value:0}%";
         S.SetScale(S.Mode, SizeSlider.Value / 100.0);
-        S.Save();
         _debounce.Stop();
         _debounce.Start();
     }

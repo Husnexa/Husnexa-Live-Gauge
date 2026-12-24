@@ -84,6 +84,8 @@ public sealed class TempReader : IDisposable
     public double? TjMaxC { get; private set; }
 
     private int _tick;
+    private readonly HashSet<string> _failed = new();
+    public bool UsesNvml => _nvmlOk;
     private List<(string name, PerformanceCounter c)>? _zones;
 
     private static readonly Regex CoreRx = new(@"((?:P-|E-|L-)?Core\s*#\s*\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -111,9 +113,14 @@ public sealed class TempReader : IDisposable
             // CPU is refreshed every second; the slower hardware (storage, board, memory, battery) every 4th second
             bool slow = _tick % 4 == 0;
             foreach (var hw in _pc.Hardware)
-                if (hw.HardwareType == HardwareType.Cpu || slow) UpdateRecursive(hw);
+                if (hw.HardwareType == HardwareType.Cpu || slow)
+                {
+                    // one broken device must not leave every other reading frozen
+                    try { UpdateRecursive(hw); _failed.Remove(hw.Identifier.ToString()); }
+                    catch (Exception ex) { _failed.Add(hw.Identifier.ToString()); Safe.Log("sensor " + hw.Name, ex); }
+                }
 
-            foreach (var hw in _pc.Hardware.SelectMany(Flatten))
+            foreach (var hw in _pc.Hardware.Where(h => !_failed.Contains(h.Identifier.ToString())).SelectMany(Flatten))
             {
                 string grp = Group(hw.HardwareType);
                 foreach (var s in hw.Sensors)
@@ -127,7 +134,7 @@ public sealed class TempReader : IDisposable
                         // drives and memory also report their own alarm thresholds ("Warning", "Critical", "High limit"…): not live temperatures
                         if (hw.HardwareType != HardwareType.Cpu && (v <= 0 || System.Text.RegularExpressions.Regex.IsMatch(s.Name,
                                 @"Limit|Resolution|Warning|Critical|Threshold|Throttl", System.Text.RegularExpressions.RegexOptions.IgnoreCase))) continue;
-                        sensors.Add(new SensorReading { Group = grp, Device = hw.Name, Name = s.Name, Value = v });
+                        sensors.Add(new SensorReading { Group = grp, Device = hw.Name, Name = s.Name, Value = v, Uid = s.Identifier.ToString() });
                     }
 
                     if (hw.HardwareType != HardwareType.Cpu) continue;
@@ -203,6 +210,7 @@ public sealed class TempReader : IDisposable
                 CollectDetails();
 
                 var temps = _pc.Hardware
+                    .Where(h => !_failed.Contains(h.Identifier.ToString()))
                     .SelectMany(Flatten)
                     .SelectMany(h => h.Sensors.Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
                         .Select(s => (hw: h, s)))
@@ -220,13 +228,20 @@ public sealed class TempReader : IDisposable
 
                 if (gpu == null)
                 {
-                    var g = temps.Where(x => x.hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
-                        .Select(x => x.s.Value!.Value).ToList();
-                    if (g.Count > 0) gpu = g.Max();
+                    var g = temps.Where(x => x.hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel).ToList();
+                    // the core temperature; hot-spot sensors run far hotter and are only a last resort
+                    var core = g.Where(x => x.s.Name.Equals("GPU Core", StringComparison.OrdinalIgnoreCase)).ToList();
+                    var use = core.Count > 0 ? core : g;
+                    if (use.Count > 0) gpu = use.Max(x => x.s.Value!.Value);
                 }
             }
         }
-        catch { /* sensors unavailable */ }
+        catch (Exception ex)
+        {
+            // never keep showing (or acting on) old values
+            Safe.Log("sensors", ex);
+            Sensors = new(); Cores = new(); PackagePowerW = null; TjMaxC = null; cpu = null;
+        }
 
         // sanity: ignore nonsense readings
         if (cpu is <= 0 or > 125) cpu = null;

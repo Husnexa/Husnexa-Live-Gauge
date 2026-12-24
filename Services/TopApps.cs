@@ -122,34 +122,35 @@ public static class TopApps
 
     private static async Task<List<Row>> Gpu(string luidKey, bool npu)
     {
-        var cat = new PerformanceCounterCategory("GPU Engine");
-        var counters = new List<(int pid, PerformanceCounter c)>();
-        foreach (var inst in cat.GetInstanceNames())
+        Dictionary<string, CounterSample> Take()
         {
-            var lm = LuidRx.Match(inst);
-            var pm = Pid.Match(inst);
-            if (!lm.Success || !pm.Success) continue;
-            ulong luid = (Convert.ToUInt64(lm.Groups[1].Value, 16) << 32) | Convert.ToUInt64(lm.Groups[2].Value, 16);
-            if (luid.ToString("X") != luidKey) continue;
-            bool neural = inst.Contains("engtype_Neural", StringComparison.OrdinalIgnoreCase);
-            if (neural != npu) continue;
-            try { counters.Add((int.Parse(pm.Groups[1].Value), new PerformanceCounter("GPU Engine", "Utilization Percentage", inst, true))); }
-            catch { /* instance vanished */ }
+            var d = new Dictionary<string, CounterSample>();
+            var data = new PerformanceCounterCategory("GPU Engine").ReadCategory();
+            if (!data.Contains("Utilization Percentage")) return d;
+            foreach (InstanceData inst in data["Utilization Percentage"].Values)
+            {
+                var lm = LuidRx.Match(inst.InstanceName);
+                if (!lm.Success) continue;
+                ulong luid = (Convert.ToUInt64(lm.Groups[1].Value, 16) << 32) | Convert.ToUInt64(lm.Groups[2].Value, 16);
+                if (luid.ToString("X") != luidKey) continue;
+                if (inst.InstanceName.Contains("engtype_Neural", StringComparison.OrdinalIgnoreCase) != npu) continue;
+                d[inst.InstanceName] = inst.Sample;
+            }
+            return d;
         }
 
-        try
+        var first = Take();
+        await Task.Delay(600);
+
+        var byPid = new Dictionary<int, double>();
+        foreach (var (inst, sample) in Take())
         {
-            foreach (var (_, c) in counters) c.NextValue();      // first reading is always 0
-            await Task.Delay(600);
-
-            var byPid = new Dictionary<int, double>();
-            foreach (var (pid, c) in counters)
-            {
-                try { byPid[pid] = byPid.GetValueOrDefault(pid) + c.NextValue(); }
-                catch { /* instance vanished */ }
-            }
-
-            var byName = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            var pm = Pid.Match(inst);
+            if (!pm.Success || !first.TryGetValue(inst, out var before)) continue;
+            int id = int.Parse(pm.Groups[1].Value);
+            byPid[id] = byPid.GetValueOrDefault(id) + CounterSample.Calculate(before, sample);
+        }
+        var byName = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (var (pid, v) in byPid)
             {
                 if (v < 0.1) continue;
@@ -160,14 +161,8 @@ public static class TopApps
                 }
                 catch { /* process ended */ }
             }
-            return Top3(byName, v => $"{Math.Min(100, v):0.#}%", 0.1);
-        }
-        finally
-        {
-            foreach (var (_, c) in counters) c.Dispose();
-        }
+        return Top3(byName, v => $"{Math.Min(100, v):0.#}%", 0.1);
     }
-
     private static List<Row> Net(App app)
     {
         if (!app.AppUsage.Running) return new List<Row> { new("Needs administrator mode", "") };

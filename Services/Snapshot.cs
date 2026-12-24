@@ -59,7 +59,8 @@ public sealed class SensorReading
     public string Device { get; set; } = "";
     public string Name { get; set; } = "";
     public double Value { get; set; }
-    public string Key => Group + "|" + Device + "|" + Name;
+    public string Uid { get; set; } = "";      // tells apart two identical devices
+    public string Key => Group + "|" + Device + "|" + Name + "|" + Uid;
 }
 
 public sealed class CoreReading

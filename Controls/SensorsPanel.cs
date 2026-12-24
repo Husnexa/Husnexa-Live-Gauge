@@ -136,13 +136,6 @@ public sealed class SensorsPanel : UserControl
             Grid.SetColumn(facts, 1);
             top.Children.Add(facts);
             _header.Children.Add(top);
-
-            if (!s.IsAdmin)
-            {
-                var b = new Button { Content = "Run as administrator for CPU temperature, clock, VID and power", Style = (Style)TryFindResource("SecondaryButton"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-                b.Click += (_, _) => _app.RestartAsAdmin();
-                _header.Children.Add(b);
-            }
         }
 
         _pkgTempTxt.Text = s.CpuTempC is { } pk ? $"{pk:0}°C" : "—";
@@ -266,7 +259,7 @@ public sealed class SensorsPanel : UserControl
                     FontSize = 11, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = B("Text3Brush"),
                 });
         }
-        var tempByKey = temps.ToDictionary(t => t.Key);
+        var tempByKey = temps.GroupBy(t => t.Key).ToDictionary(g => g.Key, g => g.First());
         foreach (var (key, cells) in _allRows)
         {
             if (!tempByKey.TryGetValue(key, out var t)) continue;
@@ -312,7 +305,7 @@ public sealed class SensorsPanel : UserControl
         _logErr = new TextBlock { FontSize = 11, Foreground = B("RedBrush"), Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
         p.Children.Add(_logErr);
 
-        p.Children.Add(Txt("Overheat protection: if a CPU or GPU stays at or above the limit for 10 seconds, do this:", 12, "TextBrush"));
+        p.Children.Add(Txt("Overheat protection: if a CPU or GPU stays at or above the limit for 30 seconds, do this:", 12, "TextBrush"));
         var act = new WrapPanel { Margin = new Thickness(0, 6, 0, 6) };
         foreach (var a in new[] { "Off", "Sleep", "Hibernate", "Shutdown" })
         {
@@ -335,7 +328,7 @@ public sealed class SensorsPanel : UserControl
         p.Children.Add(lim);
         p.Children.Add(new TextBlock
         {
-            Text = "Careful: Sleep / Hibernate / Shutdown start after a 30 s warning and cancel themselves if the PC cools below the limit, but unsaved work can still be lost. Manual cancel for Shutdown: run  shutdown /a. CPU temperature needs administrator mode.",
+            Text = "Careful: after 30 s at or above the limit a window counts down 30 s with a Cancel button, then the PC sleeps, hibernates or shuts down. Unsaved work can be lost. Only the CPU and GPU core temperatures are watched; CPU temperature needs administrator mode.",
             FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = B("Text3Brush"),
         });
         return p;
