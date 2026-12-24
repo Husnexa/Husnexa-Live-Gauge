@@ -72,7 +72,7 @@ public static class Safe
         {
             var path = Path.Combine(DataDir, "error.log");
             if (File.Exists(path) && new FileInfo(path).Length > 512 * 1024) File.Delete(path);
-            Append(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] {ex.GetType().Name}: {ex.Message}{Environment.NewLine}");
+            Append(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] {ex.GetType().Name}: {ex.Message}{Environment.NewLine}{ex.StackTrace}{Environment.NewLine}");
         }
         catch { }
     }

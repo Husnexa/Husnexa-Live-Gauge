@@ -100,7 +100,7 @@ public partial class MainWindow : Window
     /// <summary>Fills each row exactly: as many equal columns as fit; network cards span two columns.</summary>
     private void ResizeCards()
     {
-        double avail = CardsScroll.ActualWidth - 10;       // room for the scroll bar
+        double avail = CardsScroll.ActualWidth - SystemParameters.VerticalScrollBarWidth - 4;       // room for the scroll bar
         if (avail < 100) return;
 
         int cols = Math.Max(1, (int)Math.Floor(avail / (MinCardWidth + CardGap)));

@@ -610,8 +610,11 @@ public partial class LiveWindow : Window
                         value.Text = w.SignalPct >= 0
                             ? (string.IsNullOrEmpty(w.Ssid) ? $"{w.SignalPct}%" : $"{Trim(w.Ssid, 9)}  {w.SignalPct}%")
                             : "Wi-Fi";
-                        bar!.FixedBrush = Palette.Signature;
-                        bar.Value = Math.Max(0, w.SignalPct);
+                        if (bar != null)   // some graph styles have no bar
+                        {
+                            bar.FixedBrush = Palette.Signature;
+                            bar.Value = Math.Max(0, w.SignalPct);
+                        }
                         return true;
                     },
                 };
