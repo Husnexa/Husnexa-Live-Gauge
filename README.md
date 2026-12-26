@@ -105,7 +105,7 @@ Questions, problems or ideas: email **[support@husnexa.pk](mailto:support@husnex
 
 Website: **[husnexa.pk/apps/live-gauge](https://husnexa.pk/apps/live-gauge/)**
 
-## Licence
+## License
 
 [MIT](LICENSE) © M. Husnan (Husnexa). Third-party components keep their own licences (see above).
 
